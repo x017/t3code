@@ -152,6 +152,7 @@ import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
 import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
+import { configureOutboundProxy } from "./outboundHttp.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import * as ManagedLimits from "./policy/managedLimits.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
@@ -854,10 +855,26 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       // A removed or disabled server won't start again to report recovery.
       const changes = yield* settings.subscribeChanges;
       let previous = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => undefined));
+      if (previous && (previous.outboundProxyUrl || previous.outboundProxyBypass)) {
+        configureOutboundProxy({
+          proxyUrl: previous.outboundProxyUrl || undefined,
+          noProxy: previous.outboundProxyBypass || undefined,
+        });
+      }
       yield* changes.pipe(
         Stream.runForEach((current) => {
           const before = previous;
           previous = current;
+          if (
+            before === undefined ||
+            before.outboundProxyUrl !== current.outboundProxyUrl ||
+            before.outboundProxyBypass !== current.outboundProxyBypass
+          ) {
+            configureOutboundProxy({
+              proxyUrl: current.outboundProxyUrl || undefined,
+              noProxy: current.outboundProxyBypass || undefined,
+            });
+          }
           return sessions.clearStartupFailures(({ name, definedBy, projectId }) => {
             if (definedBy === "agent") return isAgentMcpServerOff(current, name);
             if (before === undefined) return false;
