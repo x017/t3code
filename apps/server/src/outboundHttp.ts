@@ -3,6 +3,8 @@ import * as NodeNet from "node:net";
 
 import type * as Undici from "undici";
 
+import { makeProxyDispatcher, type OutboundProxyConfig } from "./outboundProxy.ts";
+
 // undici is external to the CLI bundle; Node single-executables can load it from disk only with require.
 const requireUndici = NodeModule.createRequire(import.meta.url);
 export const loadUndici = () => requireUndici("undici") as typeof Undici;
@@ -35,10 +37,34 @@ export function makeHttp1Dispatcher(
       });
 }
 
-/** Preserves the EnvHttpProxyAgent installed by --use-env-proxy / NODE_USE_ENV_PROXY. */
-export function installHttp1FetchDispatcher(): void {
+/** Preserves the EnvHttpProxyAgent installed by --use-env-proxy / NODE_USE_ENV_PROXY, or installs a proxy-aware HTTP/1.1 dispatcher. */
+export function installHttp1FetchDispatcher(proxyConfig?: OutboundProxyConfig): void {
   const undici = loadUndici();
+  if (proxyConfig) {
+    undici.setGlobalDispatcher(makeProxyDispatcher(undici, proxyConfig));
+    return;
+  }
+  // oxlint-disable-next-line t3code/no-global-process-runtime -- Runs before Effect graph initialization.
+  const env = process.env;
+  const hasEnvProxy = Boolean(
+    env.HTTPS_PROXY ??
+    env.https_proxy ??
+    env.HTTP_PROXY ??
+    env.http_proxy ??
+    env.ALL_PROXY ??
+    env.all_proxy,
+  );
+  if (hasEnvProxy) {
+    undici.setGlobalDispatcher(makeProxyDispatcher(undici, { env }));
+    return;
+  }
   undici.setGlobalDispatcher(makeHttp1Dispatcher(undici));
+}
+
+/** Configures the global outbound HTTP dispatcher with explicit proxy settings (SOCKS5/SOCKS4/HTTP/HTTPS). */
+export function configureOutboundProxy(proxyConfig: OutboundProxyConfig): void {
+  const undici = loadUndici();
+  undici.setGlobalDispatcher(makeProxyDispatcher(undici, proxyConfig));
 }
 
 /** Avoids uncaught idle-timeout errors on h2 streams (https://github.com/nodejs/undici/issues/5936). */

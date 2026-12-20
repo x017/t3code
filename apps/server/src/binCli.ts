@@ -5,6 +5,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as References from "effect/References";
@@ -44,7 +45,11 @@ import type { usageCommand } from "./cli/usage.ts";
 import type { workflowCommand } from "./cli/workflow.ts";
 import { isServerRunning } from "./cli/serverStop.ts";
 import { hasCloudPublicConfig } from "./cloud/hasCloudPublicConfig.ts";
-import { extendConnectionAttemptTimeout, keepOutboundFetchOnHttp1 } from "./outboundHttp.ts";
+import {
+  configureOutboundProxy,
+  extendConnectionAttemptTimeout,
+  keepOutboundFetchOnHttp1,
+} from "./outboundHttp.ts";
 
 const layerCliRuntime = Layer.mergeAll(
   NodeServices.layer,
@@ -382,11 +387,17 @@ async function buildCli({
     Command.withDescription(
       "Run T3 Code in this terminal and open it in your browser. To use it from your other devices, run `t3 up`.",
     ),
-    Command.withHandler((flags) =>
-      Effect.promise(() => import("./cli/serverCommand.ts")).pipe(
+    Command.withHandler((flags) => {
+      if (Option.isSome(flags.proxy) || Option.isSome(flags.noProxy)) {
+        configureOutboundProxy({
+          proxyUrl: Option.getOrUndefined(flags.proxy),
+          noProxy: Option.getOrUndefined(flags.noProxy),
+        });
+      }
+      return Effect.promise(() => import("./cli/serverCommand.ts")).pipe(
         Effect.flatMap(({ runDefaultServerCommand }) => runDefaultServerCommand(flags)),
-      ),
-    ),
+      );
+    }),
     Command.withSubcommands(subcommands),
   );
 }
