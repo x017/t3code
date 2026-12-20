@@ -72,6 +72,16 @@ const lanFlag = Flag.Boolean("lan").pipe(
   ),
   Flag.optional,
 );
+const proxyFlag = Flag.String("proxy").pipe(
+  Flag.withDescription(
+    "Outbound proxy URL for server HTTP requests (supports socks5://, socks5h://, socks4://, socks4a://, http://, https://).",
+  ),
+  Flag.optional,
+);
+const noProxyFlag = Flag.String("no-proxy").pipe(
+  Flag.withDescription("Comma-separated hostnames or suffixes that bypass the outbound proxy."),
+  Flag.optional,
+);
 
 export const sharedServerCommandFlags = {
   mode: modeFlag,
@@ -92,4 +102,6 @@ export const sharedServerCommandFlags = {
   tailscaleServeEnabled: tailscaleServeFlag,
   tailscaleServePort: tailscaleServePortFlag,
   lan: lanFlag,
+  proxy: proxyFlag,
+  noProxy: noProxyFlag,
 } as const;
